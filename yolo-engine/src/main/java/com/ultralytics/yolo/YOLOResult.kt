@@ -131,3 +131,18 @@ data class OBB(val cx: Float, val cy: Float, val w: Float, val h: Float, val ang
         return PointF(cx + px * cos - py * sin, cy + px * sin + py * cos)
     }
 }
+
+fun OBB.toAABB(): RectF {
+    val poly = toPolygon()
+    var minX = Float.POSITIVE_INFINITY
+    var maxX = Float.NEGATIVE_INFINITY
+    var minY = Float.POSITIVE_INFINITY
+    var maxY = Float.NEGATIVE_INFINITY
+    for (pt in poly) {
+        if (pt.x < minX) minX = pt.x
+        if (pt.x > maxX) maxX = pt.x
+        if (pt.y < minY) minY = pt.y
+        if (pt.y > maxY) maxY = pt.y
+    }
+    return RectF(minX, minY, maxX, maxY)
+}

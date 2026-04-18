@@ -40,19 +40,6 @@ class ObjectDetector(
     private lateinit var rawOutput: Array<Array<FloatArray>>
     private lateinit var inputBuffer: ByteBuffer
 
-    private val interpreterOptions: Interpreter.Options = (customOptions ?: Interpreter.Options()).apply {
-        if (customOptions == null) {
-            setNumThreads(Runtime.getRuntime().availableProcessors())
-        }
-        if (useGpu) {
-            try {
-                addDelegate(GpuDelegate())
-            } catch (e: Exception) {
-                Log.e("ObjectDetector", "GPU delegate error: ${e.message}")
-            }
-        }
-    }
-
     init {
         val modelBuffer = YOLOUtils.loadModelFile(context, modelPath)
 
@@ -63,10 +50,31 @@ class ObjectDetector(
             // Labels loaded
         }
 
+        val options = (customOptions ?: Interpreter.Options()).apply {
+            if (customOptions == null) {
+                setNumThreads(Runtime.getRuntime().availableProcessors())
+            }
+        }
+
+        if (useGpu) {
+            try {
+                val delegate = GpuDelegate()
+                options.addDelegate(delegate)
+                delegates.add(delegate)
+            } catch (e: Exception) {
+                Log.e("ObjectDetector", "GPU delegate creation failed", e)
+            }
+        }
+
         try {
-            interpreter = Interpreter(modelBuffer, interpreterOptions)
+            interpreter = Interpreter(modelBuffer, options)
         } catch (e: Exception) {
             Log.e("ObjectDetector", "Failed to initialize interpreter with GPU, falling back to CPU", e)
+            delegates.forEach { 
+                try { (it as? AutoCloseable)?.close() } catch (ce: Exception) { }
+            }
+            delegates.clear()
+            
             val cpuOptions = Interpreter.Options().apply {
                 setNumThreads(Runtime.getRuntime().availableProcessors())
             }

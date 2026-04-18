@@ -5,6 +5,7 @@ package com.ultralytics.yolo
 import android.graphics.Bitmap
 import org.tensorflow.lite.Interpreter
 import android.graphics.Matrix
+import org.tensorflow.lite.Delegate
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -42,6 +43,7 @@ abstract class BasePredictor : Predictor {
     protected fun isInterpreterInitialized() = this::interpreter.isInitialized
 
     protected val mutex = Mutex()
+    protected val delegates = mutableListOf<Delegate>()
 
     protected var t0: Long = 0L
     protected var t2: Double = 0.0
@@ -55,11 +57,19 @@ abstract class BasePredictor : Predictor {
     var isFrontCamera: Boolean = false
 
     override fun close() {
-        if (isInterpreterInitialized()) {
-            runBlocking {
-                mutex.withLock {
+        runBlocking {
+            mutex.withLock {
+                if (isInterpreterInitialized()) {
                     interpreter.close()
                 }
+                delegates.forEach { 
+                    try {
+                        (it as? AutoCloseable)?.close() 
+                    } catch (e: Exception) {
+                        // Ignore delegate close errors
+                    }
+                }
+                delegates.clear()
             }
         }
     }

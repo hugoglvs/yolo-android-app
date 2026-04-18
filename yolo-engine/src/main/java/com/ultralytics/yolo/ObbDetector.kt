@@ -30,19 +30,6 @@ class ObbDetector(
     private val customOptions: Interpreter.Options? = null
 ) : BasePredictor() {
     
-    private val interpreterOptions: Interpreter.Options = (customOptions ?: Interpreter.Options()).apply {
-        if (customOptions == null) {
-            setNumThreads(Runtime.getRuntime().availableProcessors())
-        }
-        if (useGpu) {
-            try {
-                addDelegate(GpuDelegate())
-            } catch (e: Exception) {
-                Log.e("ObbDetector", "GPU delegate error: ${e.message}")
-            }
-        }
-    }
-
     private lateinit var imageProcessorCameraPortrait: ImageProcessor
     private lateinit var imageProcessorCameraPortraitFront: ImageProcessor
     private lateinit var imageProcessorCameraLandscape: ImageProcessor
@@ -66,10 +53,32 @@ class ObbDetector(
             // Labels loaded
         }
 
+        val options = customOptions ?: Interpreter.Options().apply {
+            setNumThreads(Runtime.getRuntime().availableProcessors())
+        }
+
+        if (useGpu) {
+            try {
+                val delegate = GpuDelegate()
+                options.addDelegate(delegate)
+                delegates.add(delegate)
+            } catch (e: Exception) {
+                Log.e("ObbDetector", "GPU delegate creation failed", e)
+            }
+        }
+
         try {
-            interpreter = Interpreter(modelBuffer, interpreterOptions)
+            interpreter = Interpreter(modelBuffer, options)
         } catch (e: Exception) {
             Log.e("ObbDetector", "Failed to initialize interpreter with GPU, falling back to CPU", e)
+            // Clear delegates if we failed
+            delegates.forEach { 
+                try {
+                    (it as? AutoCloseable)?.close()
+                } catch (ce: Exception) { }
+            }
+            delegates.clear()
+            
             val cpuOptions = Interpreter.Options().apply {
                 setNumThreads(Runtime.getRuntime().availableProcessors())
             }
@@ -339,15 +348,4 @@ class ObbDetector(
             return kotlin.math.abs(area) * 0.5f
         }
     }
-}
-
-fun OBB.toAABB(): RectF {
-    val poly = toPolygon()
-    var minX = Float.POSITIVE_INFINITY; var maxX = Float.NEGATIVE_INFINITY
-    var minY = Float.POSITIVE_INFINITY; var maxY = Float.NEGATIVE_INFINITY
-    for (pt in poly) {
-        if (pt.x < minX) minX = pt.x; if (pt.x > maxX) maxX = pt.x
-        if (pt.y < minY) minY = pt.y; if (pt.y > maxY) maxY = pt.y
-    }
-    return RectF(minX, minY, maxX, maxY)
 }

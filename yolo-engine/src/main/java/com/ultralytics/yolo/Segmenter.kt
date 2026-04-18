@@ -41,19 +41,6 @@ class Segmenter(
     private var maskW = 0
     private var maskC = 0
 
-    private val interpreterOptions = (customOptions ?: Interpreter.Options()).apply {
-        if (customOptions == null) {
-            setNumThreads(Runtime.getRuntime().availableProcessors())
-        }
-        if (useGpu) {
-            try {
-                addDelegate(GpuDelegate())
-            } catch (e: Exception) {
-                Log.e("Segmenter", "GPU delegate error: ${e.message}")
-            }
-        }
-    }
-
     private lateinit var imageProcessorCameraPortrait: ImageProcessor
     private lateinit var imageProcessorCameraPortraitFront: ImageProcessor
     private lateinit var imageProcessorCameraLandscape: ImageProcessor
@@ -73,10 +60,31 @@ class Segmenter(
             // Labels loaded
         }
 
+        val options = (customOptions ?: Interpreter.Options()).apply {
+            if (customOptions == null) {
+                setNumThreads(Runtime.getRuntime().availableProcessors())
+            }
+        }
+
+        if (useGpu) {
+            try {
+                val delegate = GpuDelegate()
+                options.addDelegate(delegate)
+                delegates.add(delegate)
+            } catch (e: Exception) {
+                Log.e("Segmenter", "GPU delegate creation failed", e)
+            }
+        }
+
         try {
-            interpreter = Interpreter(modelBuffer, interpreterOptions)
+            interpreter = Interpreter(modelBuffer, options)
         } catch (e: Exception) {
             Log.e("Segmenter", "Failed to initialize interpreter with GPU, falling back to CPU", e)
+            delegates.forEach { 
+                try { (it as? AutoCloseable)?.close() } catch (ce: Exception) { }
+            }
+            delegates.clear()
+            
             val cpuOptions = Interpreter.Options().apply {
                 setNumThreads(Runtime.getRuntime().availableProcessors())
             }

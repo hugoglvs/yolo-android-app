@@ -41,13 +41,6 @@ class PoseEstimator(
         private const val KEYPOINTS_COUNT = 17
     }
 
-    private val interpreterOptions = (customOptions ?: Interpreter.Options()).apply {
-        if (customOptions == null) setNumThreads(Runtime.getRuntime().availableProcessors())
-        if (useGpu) {
-            try { addDelegate(GpuDelegate()) } catch (e: Exception) { Log.e("PoseEstimator", "GPU error: ${e.message}") }
-        }
-    }
-
     private lateinit var imageProcessorCameraPortrait: ImageProcessor
     private lateinit var imageProcessorCameraPortraitFront: ImageProcessor
     private lateinit var imageProcessorCameraLandscape: ImageProcessor
@@ -62,16 +55,33 @@ class PoseEstimator(
     init {
         val modelBuffer = YOLOUtils.loadModelFile(context, modelPath)
         val loadedLabels = YOLOFileUtils.loadLabelsFromAppendedZip(context, modelPath)
-        if (loadedLabels != null) {
-            this.labels = loadedLabels
-        } else {
-            loadLabelsFromFlatbuffers(modelBuffer)
+        if (loadedLabels != null) this.labels = loadedLabels else loadLabelsFromFlatbuffers(modelBuffer)
+
+        val options = (customOptions ?: Interpreter.Options()).apply {
+            if (customOptions == null) {
+                setNumThreads(Runtime.getRuntime().availableProcessors())
+            }
+        }
+
+        if (useGpu) {
+            try {
+                val delegate = GpuDelegate()
+                options.addDelegate(delegate)
+                delegates.add(delegate)
+            } catch (e: Exception) {
+                Log.e("PoseEstimator", "GPU delegate creation failed", e)
+            }
         }
 
         try {
-            interpreter = Interpreter(modelBuffer, interpreterOptions)
+            interpreter = Interpreter(modelBuffer, options)
         } catch (e: Exception) {
             Log.e("PoseEstimator", "Failed to initialize interpreter with GPU, falling back to CPU", e)
+            delegates.forEach { 
+                try { (it as? AutoCloseable)?.close() } catch (ce: Exception) { }
+            }
+            delegates.clear()
+            
             val cpuOptions = Interpreter.Options().apply {
                 setNumThreads(Runtime.getRuntime().availableProcessors())
             }

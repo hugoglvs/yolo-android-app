@@ -30,13 +30,6 @@ class Classifier(
     private val classifierOptions: Map<String, Any>? = null
 ) : BasePredictor() {
 
-    private val interpreterOptions: Interpreter.Options = (customOptions ?: Interpreter.Options()).apply {
-        if (customOptions == null) setNumThreads(4)
-        if (useGpu) {
-            try { addDelegate(GpuDelegate()) } catch (e: Exception) { Log.e("Classifier", "GPU error: ${e.message}") }
-        }
-    }
-
     private var numClass: Int = 0
     private lateinit var imageProcessorCameraPortrait: ImageProcessor
     private lateinit var imageProcessorCameraPortraitFront: ImageProcessor
@@ -46,21 +39,37 @@ class Classifier(
     init {
         val modelBuffer = YOLOUtils.loadModelFile(context, modelPath)
         val loadedLabels = YOLOFileUtils.loadLabelsFromAppendedZip(context, modelPath)
-        if (loadedLabels != null) {
-            this.labels = loadedLabels
-        } else {
-            loadLabelsFromFlatbuffers(modelBuffer)
+        if (loadedLabels != null) this.labels = loadedLabels else loadLabelsFromFlatbuffers(modelBuffer)
+
+        val options = (customOptions ?: Interpreter.Options()).apply {
+            if (customOptions == null) setNumThreads(4)
+        }
+
+        if (useGpu) {
+            try {
+                val delegate = GpuDelegate()
+                options.addDelegate(delegate)
+                delegates.add(delegate)
+            } catch (e: Exception) {
+                Log.e("Classifier", "GPU delegate creation failed", e)
+            }
         }
 
         try {
-            interpreter = Interpreter(modelBuffer, interpreterOptions)
+            interpreter = Interpreter(modelBuffer, options)
         } catch (e: Exception) {
             Log.e("Classifier", "Failed to initialize interpreter with GPU, falling back to CPU", e)
+            delegates.forEach { 
+                try { (it as? AutoCloseable)?.close() } catch (ce: Exception) { }
+            }
+            delegates.clear()
+            
             val cpuOptions = Interpreter.Options().apply {
                 setNumThreads(4)
             }
             interpreter = Interpreter(modelBuffer, cpuOptions)
         }
+
         val inputShape = interpreter.getInputTensor(0).shape()
         val inHeight = inputShape[1]
         val inWidth = inputShape[2]

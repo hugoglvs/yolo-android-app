@@ -64,7 +64,7 @@ fun ResultScreen(
         selectedModel?.let { config ->
             try {
                 Log.d("ResultScreen", "Loading model: ${config.name}")
-                YOLO.create(context, config.name, config.task)
+                YOLO.create(context, config.name, config.task, useGpu = false)
             } catch (e: Exception) {
                 Log.e("ResultScreen", "Failed to load model", e)
                 null
