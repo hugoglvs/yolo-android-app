@@ -125,7 +125,6 @@ fun ResultScreen(
                 contentAlignment = Alignment.Center
             ) {
                 resultBitmap?.let { bmp ->
-                    // Wrap both in a Box that strictly follows image aspect ratio
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
@@ -153,28 +152,22 @@ fun ResultScreen(
                                 var topY = 0f
                                 var leftX = 0f
 
-                                // 1. Draw OBB
                                 if (detection.obb != null) {
                                     val poly = detection.obb.toPolygon()
                                     topY = poly.minOf { it.y } * size.height
                                     leftX = poly.minOf { it.x } * size.width
-
                                     val path = Path().apply {
                                         val p0 = poly[0]
                                         moveTo(p0.x * size.width, p0.y * size.height)
-                                        for (i in 1 until poly.size) {
-                                            lineTo(poly[i].x * size.width, poly[i].y * size.height)
-                                        }
+                                        for (i in 1 until poly.size) { lineTo(poly[i].x * size.width, poly[i].y * size.height) }
                                         close()
                                     }
                                     drawPath(path = path, color = Color.Red, style = Stroke(width = 2.dp.toPx()))
                                 } 
-                                // 2. Draw standard Box
                                 else if (detection.probs == null) {
                                     val rect = detection.boundingBox
                                     topY = rect.top * size.height
                                     leftX = rect.left * size.width
-
                                     drawRect(
                                         color = Color.Red,
                                         topLeft = Offset(rect.left * size.width, rect.top * size.height),
@@ -182,18 +175,15 @@ fun ResultScreen(
                                         style = Stroke(width = 2.dp.toPx())
                                     )
                                 } else {
-                                    // Classification
                                     topY = 20.dp.toPx()
                                     leftX = 20.dp.toPx()
                                 }
 
-                                // 3. Draw Labels next to box
                                 if (showLabel || showConfidence) {
                                     drawContext.canvas.nativeCanvas.apply {
                                         val textParts = mutableListOf<String>()
                                         if (showLabel) textParts.add(detection.label)
                                         if (showConfidence) textParts.add("${(detection.confidence * 100).toInt()}%")
-                                        
                                         val text = textParts.joinToString(" ")
                                         val paint = Paint().apply {
                                             color = Color.Red.toArgb()
@@ -204,15 +194,10 @@ fun ResultScreen(
                                     }
                                 }
 
-                                // 4. Draw Keypoints
                                 detection.keypoints?.let { kp ->
                                     kp.xyn.forEachIndexed { i, point ->
                                         if (kp.conf[i] > 0.5f) {
-                                            drawCircle(
-                                                color = Color.Green,
-                                                radius = 3.dp.toPx(),
-                                                center = Offset(point.first * size.width, point.second * size.height)
-                                            )
+                                            drawCircle(color = Color.Green, radius = 3.dp.toPx(), center = Offset(point.first * size.width, point.second * size.height))
                                         }
                                     }
                                 }
@@ -222,30 +207,48 @@ fun ResultScreen(
                 }
             }
 
-            // Toggles
-            Row(
+            // Controls
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Label", style = MaterialTheme.typography.bodyMedium)
-                    Switch(
-                        checked = showLabel,
-                        onCheckedChange = { showLabel = it },
-                        modifier = Modifier.scale(0.8f).padding(start = 4.dp)
-                    )
+                // Visibility Toggles
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Label", style = MaterialTheme.typography.bodySmall)
+                        Switch(checked = showLabel, onCheckedChange = { showLabel = it }, modifier = Modifier.scale(0.7f))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Confidence", style = MaterialTheme.typography.bodySmall)
+                        Switch(checked = showConfidence, onCheckedChange = { showConfidence = it }, modifier = Modifier.scale(0.7f))
+                    }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Confidence", style = MaterialTheme.typography.bodyMedium)
-                    Switch(
-                        checked = showConfidence,
-                        onCheckedChange = { showConfidence = it },
-                        modifier = Modifier.scale(0.8f).padding(start = 4.dp)
-                    )
-                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Threshold Sliders
+                Text(text = "Confidence: ${(confidenceThreshold * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
+                Slider(
+                    value = confidenceThreshold,
+                    onValueChange = { ModelManager.setConfidenceThreshold(it) },
+                    valueRange = 0.01f..1f,
+                    modifier = Modifier.height(24.dp)
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(text = "IOU: ${(iouThreshold * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
+                Slider(
+                    value = iouThreshold,
+                    onValueChange = { ModelManager.setIouThreshold(it) },
+                    valueRange = 0.01f..1f,
+                    modifier = Modifier.height(24.dp)
+                )
             }
 
             Button(
