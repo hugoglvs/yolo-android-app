@@ -1,5 +1,6 @@
 package com.example.yolo.ui.screen
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Paint
@@ -7,6 +8,8 @@ import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
@@ -252,12 +255,28 @@ fun ResultScreen(
             }
 
             Button(
-                onClick = { /* Export Logic */ },
+                onClick = {
+                    val exportText = detections.joinToString("\n") { det ->
+                        val coords = if (det.obb != null) {
+                            "OBB(cx=${det.obb.cx}, cy=${det.obb.cy}, w=${det.obb.w}, h=${det.obb.h}, a=${det.obb.angle})"
+                        } else {
+                            "Box(l=${det.boundingBox.left}, t=${det.boundingBox.top}, r=${det.boundingBox.right}, b=${det.boundingBox.bottom})"
+                        }
+                        "${det.label}: ${(det.confidence * 100).toInt()}% | $coords"
+                    }
+                    
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "YOLO Detection Results")
+                        putExtra(Intent.EXTRA_TEXT, "Model: ${selectedModel?.name ?: "Unknown"}\n\n$exportText")
+                    }
+                    context.startActivity(Intent.createChooser(intent, "Export Results"))
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
-                Text("Export Result")
+                Text("Export Results")
             }
         }
     }
