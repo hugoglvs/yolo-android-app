@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -47,6 +48,9 @@ fun ResultScreen(
     val confidenceThreshold by ModelManager.confidenceThreshold.collectAsStateWithLifecycle()
     val iouThreshold by ModelManager.iouThreshold.collectAsStateWithLifecycle()
     
+    var showLabel by remember { mutableStateOf(true) }
+    var showConfidence by remember { mutableStateOf(true) }
+
     var detections by remember { mutableStateOf<List<Detection>>(emptyList()) }
     var resultBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var maskBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -184,14 +188,20 @@ fun ResultScreen(
                                 }
 
                                 // 3. Draw Labels next to box
-                                drawContext.canvas.nativeCanvas.apply {
-                                    val text = "${detection.label} ${(detection.confidence * 100).toInt()}%"
-                                    val paint = Paint().apply {
-                                        color = Color.Red.toArgb()
-                                        textSize = 14.sp.toPx()
-                                        isFakeBoldText = true
+                                if (showLabel || showConfidence) {
+                                    drawContext.canvas.nativeCanvas.apply {
+                                        val textParts = mutableListOf<String>()
+                                        if (showLabel) textParts.add(detection.label)
+                                        if (showConfidence) textParts.add("${(detection.confidence * 100).toInt()}%")
+                                        
+                                        val text = textParts.joinToString(" ")
+                                        val paint = Paint().apply {
+                                            color = Color.Red.toArgb()
+                                            textSize = 14.sp.toPx()
+                                            isFakeBoldText = true
+                                        }
+                                        drawText(text, leftX, topY - 5.dp.toPx(), paint)
                                     }
-                                    drawText(text, leftX, topY - 5.dp.toPx(), paint)
                                 }
 
                                 // 4. Draw Keypoints
@@ -212,11 +222,37 @@ fun ResultScreen(
                 }
             }
 
+            // Toggles
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Label", style = MaterialTheme.typography.bodyMedium)
+                    Switch(
+                        checked = showLabel,
+                        onCheckedChange = { showLabel = it },
+                        modifier = Modifier.scale(0.8f).padding(start = 4.dp)
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Confidence", style = MaterialTheme.typography.bodyMedium)
+                    Switch(
+                        checked = showConfidence,
+                        onCheckedChange = { showConfidence = it },
+                        modifier = Modifier.scale(0.8f).padding(start = 4.dp)
+                    )
+                }
+            }
+
             Button(
                 onClick = { /* Export Logic */ },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
                 Text("Export Result")
             }
