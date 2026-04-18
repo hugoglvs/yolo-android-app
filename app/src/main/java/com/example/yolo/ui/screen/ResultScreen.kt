@@ -30,13 +30,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.ultralytics.yolo.YOLO
-import com.ultralytics.yolo.YOLOTask
 import com.ultralytics.yolo.Detection
+import com.ultralytics.yolo.YOLOUtils
 import com.ultralytics.yolo.toAABB
 import com.example.yolo.manager.ModelManager
-import com.example.yolo.model.AppMode
-import com.ultralytics.yolo.YOLOUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -60,25 +57,7 @@ fun ResultScreen(
     var resultBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var maskBitmap by remember { mutableStateOf<Bitmap?>(null) }
     
-    val predictor = remember(selectedModel) { 
-        selectedModel?.let { config ->
-            try {
-                Log.d("ResultScreen", "Loading model: ${config.name}")
-                YOLO.create(context, config.name, config.task, useGpu = false)
-            } catch (e: Exception) {
-                Log.e("ResultScreen", "Failed to load model", e)
-                null
-            }
-        }
-    }
-
-    // Apply thresholds when they change
-    LaunchedEffect(predictor, confidenceThreshold, iouThreshold) {
-        predictor?.let {
-            it.setConfidenceThreshold(confidenceThreshold.toDouble())
-            it.setIouThreshold(iouThreshold.toDouble())
-        }
-    }
+    val predictor = remember(selectedModel) { ModelManager.getPredictor(context) }
 
     LaunchedEffect(imagePath, predictor, confidenceThreshold, iouThreshold) {
         coroutineScope.launch(Dispatchers.Default) {
@@ -130,6 +109,7 @@ fun ResultScreen(
                 contentAlignment = Alignment.Center
             ) {
                 resultBitmap?.let { bmp ->
+                    // Wrap both in a Box that strictly follows image aspect ratio
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
@@ -162,18 +142,23 @@ fun ResultScreen(
                                     val poly = obb.toPolygon()
                                     topY = poly.minOf { it.y } * size.height
                                     leftX = poly.minOf { it.x } * size.width
+
                                     val path = Path().apply {
                                         val p0 = poly[0]
                                         moveTo(p0.x * size.width, p0.y * size.height)
-                                        for (i in 1 until poly.size) { lineTo(poly[i].x * size.width, poly[i].y * size.height) }
+                                        for (i in 1 until poly.size) {
+                                            lineTo(poly[i].x * size.width, poly[i].y * size.height)
+                                        }
                                         close()
                                     }
                                     drawPath(path = path, color = Color.Red, style = Stroke(width = 2.dp.toPx()))
                                 } 
+                                // 2. Draw standard Box
                                 else if (detection.probs == null) {
                                     val rect = detection.boundingBox
                                     topY = rect.top * size.height
                                     leftX = rect.left * size.width
+
                                     drawRect(
                                         color = Color.Red,
                                         topLeft = Offset(rect.left * size.width, rect.top * size.height),
@@ -181,15 +166,18 @@ fun ResultScreen(
                                         style = Stroke(width = 2.dp.toPx())
                                     )
                                 } else {
+                                    // Classification
                                     topY = 20.dp.toPx()
                                     leftX = 20.dp.toPx()
                                 }
 
+                                // 3. Draw Labels next to box
                                 if (showLabel || showConfidence) {
                                     drawContext.canvas.nativeCanvas.apply {
                                         val textParts = mutableListOf<String>()
                                         if (showLabel) textParts.add(detection.label)
                                         if (showConfidence) textParts.add("${(detection.confidence * 100).toInt()}%")
+                                        
                                         val text = textParts.joinToString(" ")
                                         val paint = Paint().apply {
                                             color = Color.Red.toArgb()
@@ -200,10 +188,15 @@ fun ResultScreen(
                                     }
                                 }
 
+                                // 4. Draw Keypoints
                                 detection.keypoints?.let { kp ->
                                     kp.xyn.forEachIndexed { i, point ->
                                         if (kp.conf[i] > 0.5f) {
-                                            drawCircle(color = Color.Green, radius = 3.dp.toPx(), center = Offset(point.first * size.width, point.second * size.height))
+                                            drawCircle(
+                                                color = Color.Green,
+                                                radius = 3.dp.toPx(),
+                                                center = Offset(point.first * size.width, point.second * size.height)
+                                            )
                                         }
                                     }
                                 }
@@ -227,11 +220,19 @@ fun ResultScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Label", style = MaterialTheme.typography.bodySmall)
-                        Switch(checked = showLabel, onCheckedChange = { showLabel = it }, modifier = Modifier.scale(0.7f))
+                        Switch(
+                            checked = showLabel,
+                            onCheckedChange = { showLabel = it },
+                            modifier = Modifier.scale(0.7f)
+                        )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Confidence", style = MaterialTheme.typography.bodySmall)
-                        Switch(checked = showConfidence, onCheckedChange = { showConfidence = it }, modifier = Modifier.scale(0.7f))
+                        Switch(
+                            checked = showConfidence,
+                            onCheckedChange = { showConfidence = it },
+                            modifier = Modifier.scale(0.7f)
+                        )
                     }
                 }
 
@@ -285,9 +286,5 @@ fun ResultScreen(
         }
     }
 
-    DisposableEffect(predictor) {
-        onDispose {
-            predictor?.close()
-        }
-    }
+    // Predictor lifecycle is now managed by ModelManager
 }

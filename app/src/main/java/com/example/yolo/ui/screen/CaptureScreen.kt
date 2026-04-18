@@ -31,13 +31,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.graphics.asImageBitmap
-import com.ultralytics.yolo.YOLO
-import com.ultralytics.yolo.YOLOTask
-import com.ultralytics.yolo.Predictor
 import com.ultralytics.yolo.YOLOResult
 import com.ultralytics.yolo.Detection
 import com.ultralytics.yolo.YOLOUtils
-import com.ultralytics.yolo.toAABB
 import com.example.yolo.domain.DefaultYoloDomainHandler
 import com.example.yolo.domain.YoloDomainHandler
 import com.example.yolo.manager.CameraManager
@@ -68,38 +64,8 @@ fun CaptureScreen(
     
     val cameraManager = remember { CameraManager(context) }
     
-    // Default model if none selected
-    LaunchedEffect(Unit) {
-        if (selectedModel == null) {
-            val models = context.assets.list("")?.filter { it.endsWith(".tflite") } ?: emptyList()
-            if (models.isNotEmpty()) {
-                ModelManager.setModel(models.first())
-            }
-        }
-    }
-    
-    val predictor = remember(selectedModel) { 
-        selectedModel?.let { config ->
-            try {
-                Log.d("CaptureScreen", "Loading model: ${config.name} with task: ${config.task}")
-                YOLO.create(context, config.name, config.task)
-            } catch (e: Exception) {
-                Log.e("CaptureScreen", "Failed to load model", e)
-                null
-            }
-        }
-    }
-
-    // Always use the latest predictor instance in the analyzer callback to avoid closed interpreter crash
-    val currentPredictor by rememberUpdatedState(predictor)
-
-    // Apply thresholds when they change
-    LaunchedEffect(predictor, confidenceThreshold, iouThreshold) {
-        predictor?.let {
-            it.setConfidenceThreshold(confidenceThreshold.toDouble())
-            it.setIouThreshold(iouThreshold.toDouble())
-        }
-    }
+    // Always get the latest predictor instance from ModelManager
+    val predictor = remember(selectedModel) { ModelManager.getPredictor(context) }
     
     val domainHandler: YoloDomainHandler = remember { DefaultYoloDomainHandler() }
 
@@ -125,8 +91,7 @@ fun CaptureScreen(
                             val bitmap = YOLOUtils.imageProxyToBitmap(imageProxy)
                             coroutineScope.launch(Dispatchers.Default) {
                                 try {
-                                    // rotateForCamera = false because YOLOUtils already rotated the bitmap
-                                    val result = currentPredictor?.predict(bitmap, bitmap.width, bitmap.height, rotateForCamera = false)
+                                    val result = predictor?.predict(bitmap, bitmap.width, bitmap.height, rotateForCamera = false)
                                     withContext(Dispatchers.Main) {
                                         result?.let {
                                             val mapped = it.toDetections()
@@ -165,7 +130,6 @@ fun CaptureScreen(
                     var topY = 0f
                     var leftX = 0f
 
-                    // 1. Draw OBB
                     val obb = detection.obb
                     if (obb != null) {
                         val poly = obb.toPolygon()
@@ -182,7 +146,6 @@ fun CaptureScreen(
                         }
                         drawPath(path = path, color = Color.Red, style = Stroke(width = 2.dp.toPx()))
                     } 
-                    // 2. Draw standard Box
                     else if (detection.probs == null) {
                         val rect = detection.boundingBox
                         topY = rect.top * size.height
@@ -196,7 +159,6 @@ fun CaptureScreen(
                         )
                     }
 
-                    // 3. Draw Labels next to box
                     if (detection.probs != null) {
                         topY = 40.dp.toPx()
                         leftX = 20.dp.toPx()
@@ -212,7 +174,6 @@ fun CaptureScreen(
                         drawText(text, leftX, topY - 5.dp.toPx(), paint)
                     }
 
-                    // 4. Draw Keypoints
                     detection.keypoints?.let { kp ->
                         kp.xyn.forEachIndexed { i, point ->
                             if (kp.conf[i] > 0.5f) {
@@ -269,7 +230,6 @@ fun CaptureScreen(
                     ActivityResultContracts.GetContent()
                 ) { uri ->
                     uri?.let {
-                        Log.d("CaptureScreen", "Image selected from gallery: $uri")
                         coroutineScope.launch(Dispatchers.Default) {
                             try {
                                 val inputStream = context.contentResolver.openInputStream(uri)
@@ -306,16 +266,12 @@ fun CaptureScreen(
 
                 Button(
                     onClick = {
-                        Log.d("CaptureScreen", "Capture button clicked")
                         cameraManager.takePhoto { imageProxy ->
-                            Log.d("CaptureScreen", "Photo captured, format: ${imageProxy.format}")
                             val bitmap = YOLOUtils.imageProxyToBitmap(imageProxy)
                             coroutineScope.launch(Dispatchers.Default) {
                                 try {
-                                    Log.d("CaptureScreen", "Running inference...")
                                     val result = predictor?.predict(bitmap, bitmap.width, bitmap.height)
                                     withContext(Dispatchers.Main) {
-                                        Log.d("CaptureScreen", "Inference complete, navigating...")
                                         val mappedDetections = result?.toDetections() ?: emptyList()
                                         domainHandler.onResultGenerated(bitmap, mappedDetections)
                                         
@@ -341,10 +297,10 @@ fun CaptureScreen(
         }
     }
 
-    DisposableEffect(predictor) {
+    // Predictor lifecycle is now managed by ModelManager
+    DisposableEffect(Unit) {
         onDispose {
-            Log.d("CaptureScreen", "Disposing predictor")
-            predictor?.close()
+            cameraManager.shutdown()
         }
     }
 }
