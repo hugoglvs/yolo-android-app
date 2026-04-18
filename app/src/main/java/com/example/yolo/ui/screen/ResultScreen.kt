@@ -32,9 +32,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ultralytics.yolo.YOLO
 import com.ultralytics.yolo.YOLOTask
+import com.ultralytics.yolo.Detection
+import com.ultralytics.yolo.toAABB
 import com.example.yolo.manager.ModelManager
-import com.example.yolo.model.Detection
-import com.example.yolo.utils.YoloUtils
+import com.example.yolo.model.AppMode
+import com.ultralytics.yolo.YOLOUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -89,7 +91,7 @@ fun ResultScreen(
                     withContext(Dispatchers.Main) {
                         resultBitmap = bitmap
                         result?.let {
-                            detections = YoloUtils.mapResult(it)
+                            detections = it.toDetections()
                             maskBitmap = it.masks?.combinedMask
                             Log.d("ResultScreen", "Found ${detections.size} detections")
                         }
@@ -155,8 +157,9 @@ fun ResultScreen(
                                 var topY = 0f
                                 var leftX = 0f
 
-                                if (detection.obb != null) {
-                                    val poly = detection.obb.toPolygon()
+                                val obb = detection.obb
+                                if (obb != null) {
+                                    val poly = obb.toPolygon()
                                     topY = poly.minOf { it.y } * size.height
                                     leftX = poly.minOf { it.x } * size.width
                                     val path = Path().apply {
@@ -257,8 +260,9 @@ fun ResultScreen(
             Button(
                 onClick = {
                     val exportText = detections.joinToString("\n") { det ->
-                        val coords = if (det.obb != null) {
-                            "OBB(cx=${det.obb.cx}, cy=${det.obb.cy}, w=${det.obb.w}, h=${det.obb.h}, a=${det.obb.angle})"
+                        val obb = det.obb
+                        val coords = if (obb != null) {
+                            "OBB(cx=${obb.cx}, cy=${obb.cy}, w=${obb.w}, h=${obb.h}, a=${obb.angle})"
                         } else {
                             "Box(l=${det.boundingBox.left}, t=${det.boundingBox.top}, r=${det.boundingBox.right}, b=${det.boundingBox.bottom})"
                         }

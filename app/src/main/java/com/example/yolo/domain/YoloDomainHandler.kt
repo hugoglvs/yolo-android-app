@@ -1,7 +1,7 @@
 package com.example.yolo.domain
 
 import android.graphics.Bitmap
-import com.example.yolo.model.Detection
+import com.ultralytics.yolo.Detection
 
 interface YoloDomainHandler {
     fun onDetection(detections: List<Detection>)

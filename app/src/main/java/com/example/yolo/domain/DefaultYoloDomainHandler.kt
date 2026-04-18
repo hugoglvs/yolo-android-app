@@ -2,7 +2,7 @@ package com.example.yolo.domain
 
 import android.graphics.Bitmap
 import android.util.Log
-import com.example.yolo.model.Detection
+import com.ultralytics.yolo.Detection
 
 class DefaultYoloDomainHandler : YoloDomainHandler {
     override fun onDetection(detections: List<Detection>) {

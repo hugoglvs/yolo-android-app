@@ -35,6 +35,8 @@ import com.ultralytics.yolo.YOLO
 import com.ultralytics.yolo.YOLOTask
 import com.ultralytics.yolo.Predictor
 import com.ultralytics.yolo.YOLOResult
+import com.ultralytics.yolo.Detection
+import com.ultralytics.yolo.YOLOUtils
 import com.ultralytics.yolo.toAABB
 import com.example.yolo.domain.DefaultYoloDomainHandler
 import com.example.yolo.domain.YoloDomainHandler
@@ -42,8 +44,6 @@ import com.example.yolo.manager.CameraManager
 import com.example.yolo.manager.ModeManager
 import com.example.yolo.manager.ModelManager
 import com.example.yolo.model.AppMode
-import com.example.yolo.model.Detection
-import com.example.yolo.utils.YoloUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -122,14 +122,14 @@ fun CaptureScreen(
                     cameraManager.startCamera(this, lifecycleOwner) { imageProxy ->
                         if (ModeManager.mode.value == AppMode.LIVE && !isProcessing) {
                             isProcessing = true
-                            val bitmap = YoloUtils.imageProxyToBitmap(imageProxy)
+                            val bitmap = YOLOUtils.imageProxyToBitmap(imageProxy)
                             coroutineScope.launch(Dispatchers.Default) {
                                 try {
-                                    // rotateForCamera = false because YoloUtils already rotated the bitmap
+                                    // rotateForCamera = false because YOLOUtils already rotated the bitmap
                                     val result = currentPredictor?.predict(bitmap, bitmap.width, bitmap.height, rotateForCamera = false)
                                     withContext(Dispatchers.Main) {
                                         result?.let {
-                                            val mapped = YoloUtils.mapResult(it)
+                                            val mapped = it.toDetections()
                                             detections = mapped
                                             currentMask = it.masks?.combinedMask
                                             domainHandler.onDetection(mapped)
@@ -166,8 +166,9 @@ fun CaptureScreen(
                     var leftX = 0f
 
                     // 1. Draw OBB
-                    if (detection.obb != null) {
-                        val poly = detection.obb.toPolygon()
+                    val obb = detection.obb
+                    if (obb != null) {
+                        val poly = obb.toPolygon()
                         topY = poly.minOf { it.y } * size.height
                         leftX = poly.minOf { it.x } * size.width
 
@@ -276,7 +277,7 @@ fun CaptureScreen(
                                 if (bitmap != null) {
                                     val result = predictor?.predict(bitmap, bitmap.width, bitmap.height)
                                     withContext(Dispatchers.Main) {
-                                        val mappedDetections = result?.let { YoloUtils.mapResult(it) } ?: emptyList()
+                                        val mappedDetections = result?.toDetections() ?: emptyList()
                                         domainHandler.onResultGenerated(bitmap, mappedDetections)
                                         val cacheFile = java.io.File(context.cacheDir, "imported_result.jpg")
                                         cacheFile.outputStream().use { 
@@ -308,14 +309,14 @@ fun CaptureScreen(
                         Log.d("CaptureScreen", "Capture button clicked")
                         cameraManager.takePhoto { imageProxy ->
                             Log.d("CaptureScreen", "Photo captured, format: ${imageProxy.format}")
-                            val bitmap = YoloUtils.imageProxyToBitmap(imageProxy)
+                            val bitmap = YOLOUtils.imageProxyToBitmap(imageProxy)
                             coroutineScope.launch(Dispatchers.Default) {
                                 try {
                                     Log.d("CaptureScreen", "Running inference...")
                                     val result = predictor?.predict(bitmap, bitmap.width, bitmap.height)
                                     withContext(Dispatchers.Main) {
                                         Log.d("CaptureScreen", "Inference complete, navigating...")
-                                        val mappedDetections = result?.let { YoloUtils.mapResult(it) } ?: emptyList()
+                                        val mappedDetections = result?.toDetections() ?: emptyList()
                                         domainHandler.onResultGenerated(bitmap, mappedDetections)
                                         
                                         val cacheFile = java.io.File(context.cacheDir, "captured_result.jpg")

@@ -18,6 +18,59 @@ data class YOLOResult(
     val fps: Double? = null,
     val originalImage: Bitmap? = null,
     val names: List<String>
+) {
+    fun toDetections(): List<Detection> {
+        val detections = mutableListOf<Detection>()
+        
+        // Handle Boxes (Detect, Pose, Segment)
+        boxes.forEachIndexed { index, box ->
+            detections.add(
+                Detection(
+                    boundingBox = box.xywhn,
+                    label = box.cls,
+                    confidence = box.conf,
+                    keypoints = keypointsList.getOrNull(index),
+                    masks = if (index == 0) masks else null
+                )
+            )
+        }
+
+        // Handle OBB
+        obb.forEach { obbResult ->
+            detections.add(
+                Detection(
+                    boundingBox = obbResult.box.toAABB(),
+                    label = obbResult.cls,
+                    confidence = obbResult.confidence,
+                    obb = obbResult.box
+                )
+            )
+        }
+
+        // Handle Classification
+        probs?.let { probs ->
+            detections.add(
+                Detection(
+                    boundingBox = RectF(0f, 0f, 1f, 1f),
+                    label = probs.top1Label,
+                    confidence = probs.top1Conf,
+                    probs = probs
+                )
+            )
+        }
+
+        return detections
+    }
+}
+
+data class Detection(
+    val boundingBox: RectF,
+    val label: String,
+    val confidence: Float,
+    val obb: OBB? = null,
+    val keypoints: Keypoints? = null,
+    val masks: Masks? = null,
+    val probs: Probs? = null
 )
 
 data class Box(

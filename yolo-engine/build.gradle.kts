@@ -35,6 +35,9 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("androidx.collection:collection-ktx:1.4.0")
     
+    // CameraX
+    implementation("androidx.camera:camera-core:1.3.1")
+    
     // TFLite
     api("org.tensorflow:tensorflow-lite:2.14.0")
     api("org.tensorflow:tensorflow-lite-gpu-api:2.14.0")
