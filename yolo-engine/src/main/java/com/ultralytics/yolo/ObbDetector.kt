@@ -16,6 +16,7 @@ import org.tensorflow.lite.support.image.ops.ResizeOp
 import org.tensorflow.lite.support.image.ops.Rot90Op
 import org.tensorflow.lite.support.metadata.MetadataExtractor
 import org.yaml.snakeyaml.Yaml
+import kotlinx.coroutines.sync.withLock
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.MappedByteBuffer
@@ -130,7 +131,7 @@ class ObbDetector(
         this.numItemsThreshold = n
     }
 
-    override fun predict(bitmap: Bitmap, origWidth: Int, origHeight: Int, rotateForCamera: Boolean, isLandscape: Boolean): YOLOResult {
+    override suspend fun predict(bitmap: Bitmap, origWidth: Int, origHeight: Int, rotateForCamera: Boolean, isLandscape: Boolean): YOLOResult = mutex.withLock {
         t0 = System.nanoTime()
 
         val tensorImage = TensorImage(DataType.FLOAT32)
@@ -165,7 +166,7 @@ class ObbDetector(
         
         val limitedDetections = obbDetections.take(numItemsThreshold)
 
-        return YOLOResult(
+        YOLOResult(
             origShape = Size(origWidth, origHeight),
             obb = limitedDetections,
             speed = t2,

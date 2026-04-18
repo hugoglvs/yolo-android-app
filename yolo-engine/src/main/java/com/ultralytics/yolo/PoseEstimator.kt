@@ -16,6 +16,7 @@ import org.tensorflow.lite.support.image.ops.ResizeOp
 import org.tensorflow.lite.support.image.ops.Rot90Op
 import org.tensorflow.lite.support.metadata.MetadataExtractor
 import org.yaml.snakeyaml.Yaml
+import kotlinx.coroutines.sync.withLock
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.MappedByteBuffer
@@ -104,7 +105,7 @@ class PoseEstimator(
         imageProcessorSingleImage = ImageProcessor.Builder().add(ResizeOp(inHeight, inWidth, ResizeOp.ResizeMethod.BILINEAR)).add(NormalizeOp(0f, 255f)).add(CastOp(DataType.FLOAT32)).build()
     }
 
-    override fun predict(bitmap: Bitmap, origWidth: Int, origHeight: Int, rotateForCamera: Boolean, isLandscape: Boolean): YOLOResult {
+    override suspend fun predict(bitmap: Bitmap, origWidth: Int, origHeight: Int, rotateForCamera: Boolean, isLandscape: Boolean): YOLOResult = mutex.withLock {
         t0 = System.nanoTime()
         val tensorImage = TensorImage(DataType.FLOAT32).apply { load(bitmap) }
         val processedImage = if (rotateForCamera) {
@@ -120,7 +121,7 @@ class PoseEstimator(
         val rawDetections = postProcessPose(outputArray[0], numAnchors, confidenceThreshold, iouThreshold, origWidth, origHeight)
         val limitedDetections = rawDetections.take(numItemsThreshold)
         
-        return YOLOResult(
+        YOLOResult(
             origShape = Size(origWidth, origHeight),
             boxes = limitedDetections.map { it.box },
             keypointsList = limitedDetections.map { it.keypoints },

@@ -16,6 +16,7 @@ import org.tensorflow.lite.support.image.ops.ResizeOp
 import org.tensorflow.lite.support.image.ops.Rot90Op
 import org.tensorflow.lite.support.metadata.MetadataExtractor
 import org.yaml.snakeyaml.Yaml
+import kotlinx.coroutines.sync.withLock
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.MappedByteBuffer
@@ -136,7 +137,7 @@ class Segmenter(
         numItemsThreshold = n
     }
 
-    override fun predict(bitmap: Bitmap, origWidth: Int, origHeight: Int, rotateForCamera: Boolean, isLandscape: Boolean): YOLOResult {
+    override suspend fun predict(bitmap: Bitmap, origWidth: Int, origHeight: Int, rotateForCamera: Boolean, isLandscape: Boolean): YOLOResult = mutex.withLock {
         t0 = System.nanoTime()
         val tensorImage = TensorImage(DataType.FLOAT32)
         tensorImage.load(bitmap)
@@ -159,8 +160,9 @@ class Segmenter(
             interpreter.runForMultipleInputsOutputs(arrayOf(inputBuffer), outputMap)
         } catch (e: Exception) {
             Log.e("Segmenter", "Inference error: ${e.message}")
-            return YOLOResult(origShape = Size(origWidth, origHeight), speed = t2, names = labels)
+            return@withLock YOLOResult(origShape = Size(origWidth, origHeight), speed = t2, names = labels)
         }
+        
         updateTiming()
 
         val rawDetections = postProcessSegment(output0[0], out0NumAnchors, CONFIDENCE_THRESHOLD, IOU_THRESHOLD)
@@ -173,7 +175,7 @@ class Segmenter(
 
         val (combinedMask, probMasks) = generateCombinedMaskImage(limitedDetections, output1[0], maskW, maskH, 0.5f)
         
-        return YOLOResult(
+        YOLOResult(
             origShape = Size(origWidth, origHeight),
             boxes = boxes,
             masks = Masks(probMasks ?: emptyList(), combinedMask),

@@ -17,6 +17,7 @@ import org.tensorflow.lite.support.image.ops.ResizeOp
 import org.tensorflow.lite.support.image.ops.Rot90Op
 import org.tensorflow.lite.support.metadata.MetadataExtractor
 import org.yaml.snakeyaml.Yaml
+import kotlinx.coroutines.sync.withLock
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.MappedByteBuffer
@@ -116,7 +117,7 @@ class ObjectDetector(
             .build()
     }
 
-    override fun predict(bitmap: Bitmap, origWidth: Int, origHeight: Int, rotateForCamera: Boolean, isLandscape: Boolean): YOLOResult {
+    override suspend fun predict(bitmap: Bitmap, origWidth: Int, origHeight: Int, rotateForCamera: Boolean, isLandscape: Boolean): YOLOResult = mutex.withLock {
         val overallStartTime = System.nanoTime()
         val tensorImage = TensorImage(DataType.FLOAT32)
         tensorImage.load(bitmap)
@@ -138,7 +139,7 @@ class ObjectDetector(
 
         val boxes = postProcessKotlin(rawOutput[0], origWidth, origHeight)
 
-        return YOLOResult(
+        YOLOResult(
             origShape = Size(origWidth, origHeight),
             boxes = boxes,
             speed = (System.nanoTime() - overallStartTime) / 1_000_000.0,

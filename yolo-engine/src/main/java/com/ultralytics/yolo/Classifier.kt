@@ -16,6 +16,7 @@ import org.tensorflow.lite.support.image.ops.ResizeOp
 import org.tensorflow.lite.support.image.ops.Rot90Op
 import org.tensorflow.lite.support.metadata.MetadataExtractor
 import org.yaml.snakeyaml.Yaml
+import kotlinx.coroutines.sync.withLock
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.MappedByteBuffer
@@ -74,7 +75,7 @@ class Classifier(
         imageProcessorSingleImage = ImageProcessor.Builder().add(ResizeOp(inHeight, inWidth, ResizeOp.ResizeMethod.BILINEAR)).add(NormalizeOp(0f, 255f)).add(CastOp(DataType.FLOAT32)).build()
     }
 
-    override fun predict(bitmap: Bitmap, origWidth: Int, origHeight: Int, rotateForCamera: Boolean, isLandscape: Boolean): YOLOResult {
+    override suspend fun predict(bitmap: Bitmap, origWidth: Int, origHeight: Int, rotateForCamera: Boolean, isLandscape: Boolean): YOLOResult = mutex.withLock {
         t0 = System.nanoTime()
         val tensorImage = TensorImage(DataType.FLOAT32).apply { load(bitmap) }
         val processedImage = if (rotateForCamera) {
@@ -91,7 +92,7 @@ class Classifier(
         val top1 = sorted.first()
         val top5 = sorted.take(5)
 
-        return YOLOResult(
+        YOLOResult(
             origShape = Size(origWidth, origHeight),
             probs = Probs(
                 labels.getOrElse(top1.first) { "Unknown" },

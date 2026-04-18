@@ -5,6 +5,9 @@ package com.ultralytics.yolo
 import android.graphics.Bitmap
 import org.tensorflow.lite.Interpreter
 import android.graphics.Matrix
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 interface Predictor {
     /**
@@ -16,7 +19,7 @@ interface Predictor {
      * @param isLandscape Whether the device is in landscape orientation (true) or portrait (false)
      * @return YOLOResult containing detection results
      */
-    fun predict(bitmap: Bitmap, origWidth: Int, origHeight: Int, rotateForCamera: Boolean = false, isLandscape: Boolean = false): YOLOResult
+    suspend fun predict(bitmap: Bitmap, origWidth: Int, origHeight: Int, rotateForCamera: Boolean = false, isLandscape: Boolean = false): YOLOResult
     
     fun setIouThreshold(iou: Double)
     fun setConfidenceThreshold(conf: Double)
@@ -38,6 +41,8 @@ abstract class BasePredictor : Predictor {
     protected lateinit var modelInputSize: Pair<Int, Int>
     protected fun isInterpreterInitialized() = this::interpreter.isInitialized
 
+    protected val mutex = Mutex()
+
     protected var t0: Long = 0L
     protected var t2: Double = 0.0
     protected var t3: Long = System.nanoTime()
@@ -51,7 +56,11 @@ abstract class BasePredictor : Predictor {
 
     override fun close() {
         if (isInterpreterInitialized()) {
-            interpreter.close()
+            runBlocking {
+                mutex.withLock {
+                    interpreter.close()
+                }
+            }
         }
     }
 
