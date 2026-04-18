@@ -35,7 +35,6 @@ import com.ultralytics.yolo.YOLOUtils
 import com.ultralytics.yolo.toAABB
 import com.example.yolo.manager.ModelManager
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -45,7 +44,6 @@ fun ResultScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
     val selectedModel by ModelManager.selectedModel.collectAsStateWithLifecycle()
     val confidenceThreshold by ModelManager.confidenceThreshold.collectAsStateWithLifecycle()
     val iouThreshold by ModelManager.iouThreshold.collectAsStateWithLifecycle()
@@ -60,12 +58,34 @@ fun ResultScreen(
     val predictor = remember(selectedModel) { ModelManager.getPredictor(context) }
 
     LaunchedEffect(imagePath, predictor, confidenceThreshold, iouThreshold) {
-        coroutineScope.launch(Dispatchers.Default) {
+        withContext(Dispatchers.Default) {
             try {
                 Log.d("ResultScreen", "Loading image: $imagePath")
-                val bitmap = BitmapFactory.decodeFile(imagePath)
+                
+                // Subsample large images to avoid OOM
+                val options = BitmapFactory.Options().apply {
+                    inJustDecodeBounds = true
+                }
+                BitmapFactory.decodeFile(imagePath, options)
+                
+                // Target a max dimension (e.g., 1920) for the UI and inference
+                val maxDim = 1920
+                var sampleSize = 1
+                if (options.outHeight > maxDim || options.outWidth > maxDim) {
+                    val halfHeight = options.outHeight / 2
+                    val halfWidth = options.outWidth / 2
+                    while (halfHeight / sampleSize >= maxDim && halfWidth / sampleSize >= maxDim) {
+                        sampleSize *= 2
+                    }
+                }
+                
+                val finalOptions = BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
+                }
+                val bitmap = BitmapFactory.decodeFile(imagePath, finalOptions)
+
                 if (bitmap != null) {
-                    Log.d("ResultScreen", "Running inference on static image...")
+                    Log.d("ResultScreen", "Running inference on static image (${bitmap.width}x${bitmap.height})...")
                     val result = predictor?.predict(bitmap, bitmap.width, bitmap.height)
                     withContext(Dispatchers.Main) {
                         resultBitmap = bitmap
@@ -285,6 +305,4 @@ fun ResultScreen(
             }
         }
     }
-
-    // Predictor lifecycle is now managed by ModelManager
 }

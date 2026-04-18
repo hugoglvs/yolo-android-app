@@ -41,7 +41,8 @@ object ModelManager {
         try {
             Log.d("ModelManager", "Creating new predictor for ${config.name}")
             currentPredictor?.close()
-            currentPredictor = YOLO.create(context, config.name, config.task, useGpu = true)
+            // Disable GPU for stability, Pixel 7A Tensor G2 CPU is fast enough
+            currentPredictor = YOLO.create(context, config.name, config.task, useGpu = false)
             
             // Apply current thresholds
             currentPredictor?.setConfidenceThreshold(_confidenceThreshold.value.toDouble())
