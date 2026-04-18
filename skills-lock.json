@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "skills": {
+    "android-kotlin-development": {
+      "source": "aj-geddes/useful-ai-prompts",
+      "sourceType": "github",
+      "computedHash": "c84c0ef1b88a2e771821b7249f722e7f0d1311aba2b2cddb812417cbbe84f171"
+    }
+  }
+}
