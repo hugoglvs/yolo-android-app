@@ -2,6 +2,7 @@ package com.example.yolo.ui.screen
 
 import android.Manifest
 import android.graphics.Bitmap
+import android.graphics.Paint
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -21,9 +22,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.graphics.asImageBitmap
@@ -158,8 +162,15 @@ fun CaptureScreen(
         if (mode == AppMode.LIVE) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 detections.forEach { detection ->
+                    var topY = 0f
+                    var leftX = 0f
+
+                    // 1. Draw OBB
                     if (detection.obb != null) {
                         val poly = detection.obb.toPolygon()
+                        topY = poly.minOf { it.y } * size.height
+                        leftX = poly.minOf { it.x } * size.width
+
                         val path = Path().apply {
                             val p0 = poly[0]
                             moveTo(p0.x * size.width, p0.y * size.height)
@@ -168,24 +179,45 @@ fun CaptureScreen(
                             }
                             close()
                         }
-                        drawPath(path = path, color = Color.Red, style = Stroke(width = 4.dp.toPx()))
+                        drawPath(path = path, color = Color.Red, style = Stroke(width = 2.dp.toPx()))
                     } 
+                    // 2. Draw standard Box
                     else if (detection.probs == null) {
                         val rect = detection.boundingBox
+                        topY = rect.top * size.height
+                        leftX = rect.left * size.width
+
                         drawRect(
                             color = Color.Red,
                             topLeft = Offset(rect.left * size.width, rect.top * size.height),
                             size = Size((rect.right - rect.left) * size.width, (rect.bottom - rect.top) * size.height),
-                            style = Stroke(width = 4.dp.toPx())
+                            style = Stroke(width = 2.dp.toPx())
                         )
                     }
 
+                    // 3. Draw Labels next to box
+                    if (detection.probs != null) {
+                        topY = 40.dp.toPx()
+                        leftX = 20.dp.toPx()
+                    }
+                    
+                    drawContext.canvas.nativeCanvas.apply {
+                        val text = "${detection.label} ${(detection.confidence * 100).toInt()}%"
+                        val paint = Paint().apply {
+                            color = Color.Red.toArgb()
+                            textSize = 14.sp.toPx()
+                            isFakeBoldText = true
+                        }
+                        drawText(text, leftX, topY - 5.dp.toPx(), paint)
+                    }
+
+                    // 4. Draw Keypoints
                     detection.keypoints?.let { kp ->
                         kp.xyn.forEachIndexed { i, point ->
                             if (kp.conf[i] > 0.5f) {
                                 drawCircle(
                                     color = Color.Green,
-                                    radius = 6.dp.toPx(),
+                                    radius = 3.dp.toPx(),
                                     center = Offset(point.first * size.width, point.second * size.height)
                                 )
                             }
